@@ -1,0 +1,7 @@
+<div style="font-family:system-ui,sans-serif;max-width:28rem;margin:0 auto;padding:2rem;color:#1d3329">
+  <h1 style="font-size:1.4rem">Come into your garden</h1>
+  <p>Open this link and press the sign-in button. It works once, for an hour.</p>
+  <p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}" style="display:inline-block;padding:.8rem 1.3rem;border-radius:999px;background:#1f6b4a;color:#fff;text-decoration:none">Sign in</a></p>
+  <p>Or type this code: <strong style="font-size:1.25rem;letter-spacing:.15em">{{ .Token }}</strong></p>
+  <p style="color:#5b6f65">If you didn’t ask for this, you can ignore it.</p>
+</div>

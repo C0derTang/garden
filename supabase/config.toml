@@ -1,0 +1,68 @@
+# Local services only. This repository never runs `supabase db push`: the hosted
+# database is shared, so db/migrations is applied by scripts/migrate.mjs, which
+# keeps its own history. supabase/migrations holds local stand-ins only.
+project_id = "growth-garden"
+
+[api]
+enabled = true
+port = 57321
+schemas = ["public", "journal"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 57322
+shadow_port = 57320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[db.pooler]
+enabled = false
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = true
+port = 57324
+
+[storage]
+enabled = true
+file_size_limit = "16MiB"
+
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://localhost:3000/auth/confirm"]
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "1s"
+
+[auth.rate_limit]
+email_sent = 1000
+
+[auth.email.template.magic_link]
+subject = "Your sign-in link"
+content_path = "./supabase/templates/sign-in.html"
+
+[auth.email.template.confirmation]
+subject = "Your sign-in link"
+content_path = "./supabase/templates/sign-in.html"
+
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/journal/before_user_created"

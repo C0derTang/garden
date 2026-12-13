@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+supabase/.temp/
+supabase/.branches/
+.DS_Store
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.vercel/
+.playwright-mcp/
+.claude/
+next-env.d.ts
