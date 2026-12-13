@@ -8,6 +8,7 @@ import { EntryCard, KindArt } from "./entry-card";
 import { EntryForm } from "./entry-form";
 import { Flower } from "./flower";
 import { Panel } from "./panel";
+import { Plot } from "./plot";
 import { Scene } from "./scene";
 
 const go = (query: string, replace = false) => window.history[replace ? "replaceState" : "pushState"](null, "", `/garden${query}`);
@@ -53,7 +54,20 @@ export function GardenClient({ initial, spotify }: { initial: GardenState; spoti
     void refresh();
   }
 
-  const plants = useMemo(() => gardenOrder(state.plants), [state.plants]);
+  const plants = state.plants;
+  // Oldest first, so a new plant takes the next spot and nothing else moves.
+  const plotted = useMemo(
+    () => [...state.plants].sort((a, b) => a.position - b.position).map((p) => ({
+      key: p.id,
+      spec: plantSpec(p, state.moods[p.id]),
+      label: `${catalog[p.type_key].name}, ${growthLabel(p).toLowerCase()}`,
+      tag: p.bloomed_at ? undefined : growthLabel(p),
+      open: false,
+    })),
+    [state.plants, state.moods],
+  );
+  const shown = useMemo(() => plotted.map((p) => (p.key === plant?.id ? { ...p, open: true } : p)), [plotted, plant?.id]);
+  const newest = gardenOrder(state.plants)[0];
   const growing = plants.filter((p) => !p.bloomed_at).length;
   const blooms = plants.length - growing;
   const title = written ? "Saved" : type ? catalog[type].entry : write !== null ? "What would you like to write?" : plant ? catalog[plant.type_key].name : "";
@@ -62,24 +76,21 @@ export function GardenClient({ initial, spotify }: { initial: GardenState; spoti
     <>
       {open && <style>{"@media (min-width: 900px) { .app { padding-right: 460px; } }"}</style>}
       <main id="main">
-        <Scene
-          rows={Math.ceil(plants.length / 3) + 3}
-          heading={<><h1>{state.garden.name}</h1>{plants.length > 0 && <p>{[growing && `${growing} growing`, blooms && `${blooms} in bloom`].filter(Boolean).join(", ")}{state.current_streak > 1 && `. ${state.current_streak} days running`}</p>}</>}
-        >
-          {plants.length === 0 && (
+        <Scene heading={<><h1>{state.garden.name}</h1>{plants.length > 0 && <p>{[growing && `${growing} growing`, blooms && `${blooms} in bloom`].filter(Boolean).join(", ")}{state.current_streak > 1 && `. ${state.current_streak} days running`}</p>}</>}>
+          {plants.length === 0 ? (
             <div className="empty">
               <Flower type="rose" seed={42} growth={1} target={5} bloomed={false} />
               <h2>Your first entry plants your first flower</h2>
               <p>Each kind of entry grows its own. Write on five different days and a rose blooms.</p>
               <button type="button" className="btn" onClick={() => openFrom("?write")}>Write your first entry</button>
             </div>
+          ) : (
+            <Plot
+              plants={shown}
+              front={newest?.id}
+              onOpen={(id) => openFrom(`?plant=${id}`)}
+            />
           )}
-          {plants.map((p) => (
-            <button type="button" className="plant" key={p.id} aria-expanded={plant?.id === p.id} aria-label={`${catalog[p.type_key].name}, ${growthLabel(p).toLowerCase()}`} onClick={() => openFrom(`?plant=${p.id}`)}>
-              <Flower {...plantSpec(p, state.moods[p.id])} />
-              {!p.bloomed_at && <span className="tag">{growthLabel(p)}</span>}
-            </button>
-          ))}
         </Scene>
       </main>
       {open && (

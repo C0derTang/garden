@@ -20,13 +20,17 @@
   --far: #a9d3a0;
   --hill-a: #b9dd94;
   --hill-b: #a4d083;
+  --soil: #9a6a43;
+  --soil-dark: #7a4f2f;
+  --lip: #d4ecb2;
+  --tuft: #5f9e4b;
+  --pebble: #cfc8b4;
   --on-scene: #17352a;
   --scene-tag: #ffffffd9;
   --ui: var(--font-ui), system-ui, sans-serif;
   --writing: var(--font-writing), Georgia, serif;
   --round: 18px;
   --nav: 64px;
-  --bed: 214px;
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark) {
@@ -50,6 +54,11 @@
     --far: #34516b;
     --hill-a: #2f5a55;
     --hill-b: #274d4b;
+    --soil: #4a3a3f;
+    --soil-dark: #362a30;
+    --lip: #4d7a6d;
+    --tuft: #6fa58d;
+    --pebble: #6a6f80;
     --on-scene: #f4f6ea;
     --scene-tag: #14203ad9;
   }
@@ -114,34 +123,50 @@ textarea.input { min-height: 9rem; resize: vertical; font: 400 1.125rem/1.65 var
   .app.with-panel { padding-right: 460px; }
 }
 
-/* Garden scene */
-.scene { position: relative; isolation: isolate; min-height: calc(100dvh - var(--nav) - var(--safe-b)); display: flex; flex-direction: column; background: linear-gradient(var(--sky-top), var(--sky-low) 420px); color: var(--on-scene); overflow: clip; }
-.sky { position: relative; padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1.15rem 0; min-height: 200px; }
+/* Garden scene: one round plot on a meadow, seen from a little above. */
+.scene { position: relative; isolation: isolate; min-height: calc(100dvh - var(--nav) - var(--safe-b)); display: flex; flex-direction: column; background: linear-gradient(var(--sky-top), var(--sky-low) 200px); color: var(--on-scene); overflow: clip; }
+.sky { position: relative; min-height: 130px; padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1.15rem 0; }
 .sky h1 { position: relative; max-width: 16ch; }
 .sky p { position: relative; margin-top: 0.4rem; font-weight: 550; }
 .sun { position: absolute; top: calc(30px + env(safe-area-inset-top, 0px)); right: 9%; width: 68px; height: 68px; border-radius: 50%; background: var(--sun); }
-.far { position: absolute; z-index: -1; inset: auto 0 -1px; width: 100%; height: 92px; fill: var(--far); }
-.field-beds { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: var(--bed); align-content: start; padding: 0 max(8px, env(safe-area-inset-right)) 40px; position: relative; }
-/* One terrace per row of plants, alternating greens, each with a curved brow. */
-.field-beds::before { content: ""; position: absolute; z-index: -1; inset: -34px -8% 0; background: var(--hill-a); border-radius: 50% 50% 0 0 / 46px 46px 0 0; }
-.terraces { position: absolute; inset: 0; z-index: -1; overflow: clip; }
-.terraces i { position: absolute; width: 136%; height: 100%; border-radius: 50% 50% 0 0 / 40px 40px 0 0; }
-.terraces i:nth-child(odd) { background: var(--hill-b); left: -30%; }
-.terraces i:nth-child(even) { background: var(--hill-a); left: -6%; }
-.plant { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; padding: 0 2px 8px; border: 0; background: none; color: var(--on-scene); text-align: center; -webkit-tap-highlight-color: transparent; }
-.plant svg { height: 190px; width: auto; max-width: none; margin: 0 -20px; transform-origin: 50% 98%; transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); pointer-events: none; }
-button.plant:hover svg, button.plant[aria-expanded="true"] svg { transform: scale(1.06) rotate(-1.5deg); }
+.stage { position: relative; flex: 1; display: grid; align-content: center; padding-bottom: 2rem; }
+.stage > .plot-wrap { margin-top: -1rem; }
+.far { position: absolute; z-index: -1; left: 0; top: -34px; width: 100%; height: 100px; fill: var(--far); transform: translateY(-38%); }
+.stage::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hill-b); }
+.plot-wrap { display: grid; gap: 0.25rem; }
+.plot { position: relative; width: min(100%, 760px); justify-self: center; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.plot:active { cursor: grabbing; }
+@media (max-width: 899px) { .plot-wrap { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } }
+.plot-ground { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot-shadow { fill: #1d3b1f; opacity: 0.18; }
+.plot-soil { fill: var(--soil); }
+.plot-strata { stroke: var(--soil-dark); stroke-width: 0.06; stroke-dasharray: 0.5 0.3; }
+.plot-grass { fill: var(--hill-a); }
+.plot-lip { stroke: var(--lip); stroke-width: 0.08; }
+.plot-tuft { fill: none; stroke: var(--tuft); stroke-width: 0.035; stroke-linecap: round; }
+.plot-pebble { fill: var(--pebble); }
+.plot-shade { fill: #1d3b1f; opacity: 0.16; }
+.plot-plant { position: absolute; display: block; pointer-events: none; padding: 0; border: 0; background: none; color: var(--on-scene); transform: translate(-50%, -97%); -webkit-tap-highlight-color: transparent; }
+.plot-plant .sway { display: block; transform-origin: 50% 98%; animation: sway 5s ease-in-out infinite alternate; animation-delay: inherit; }
+.plot-plant svg { display: block; width: 100%; height: auto; transform-origin: 50% 98%; transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); pointer-events: none; }
+/* Only a flower's own shapes take a tap, so one in front never steals a tap meant for one behind. */
+button.plot-plant svg path { pointer-events: visiblePainted; }
+button.plot-plant { cursor: pointer; }
+button.plot-plant:has(path:hover) svg, button.plot-plant[aria-expanded="true"] svg { transform: scale(1.12); }
+button.plot-plant:focus-visible { outline: none; }
+button.plot-plant:focus-visible svg { filter: drop-shadow(0 0 2px var(--on-scene)) drop-shadow(0 0 1px var(--on-scene)); }
+.plot-tag { position: absolute; z-index: 100000; transform: translate(-50%, 3px); font-size: 0.6875rem; padding: 0 7px; pointer-events: none; }
+.plot-turn { display: flex; align-items: center; justify-content: center; gap: 0.25rem; position: sticky; left: 0; color: var(--on-scene); opacity: 0.85; }
+.plot-turn .icon-btn { color: inherit; }
+@keyframes sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
 .tag { padding: 1px 9px; border-radius: 999px; background: var(--scene-tag); font-size: 0.75rem; font-weight: 650; line-height: 1.5; white-space: nowrap; }
-.empty { grid-column: 1 / -1; grid-row: span 2; align-self: start; justify-self: center; display: grid; justify-items: center; gap: 1rem; width: min(100%, 25rem); padding: 1.5rem 1.15rem 2rem; text-align: center; }
-.empty > svg { height: 190px; width: auto; margin-top: -70px; }
+.empty { position: relative; justify-self: center; display: grid; justify-items: center; gap: 1rem; width: min(100%, 25rem); margin-top: 40px; padding: 1.5rem 1.15rem 2rem; text-align: center; }
+.empty > svg { height: 150px; width: auto; margin-top: -40px; }
 @media (min-width: 900px) {
-  :root { --bed: 246px; }
-  .scene { min-height: 100dvh; }
-  .sky { padding: 2.75rem 3rem 0; min-height: 300px; }
+  .scene { min-height: 100dvh; background: linear-gradient(var(--sky-top), var(--sky-low) 260px); }
+  .sky { padding: 2.75rem 3rem 0; min-height: 190px; }
   .sun { width: 92px; height: 92px; }
-  .far { height: 130px; }
-  .field-beds { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); padding-inline: 2.25rem; }
-  .plant svg { height: 222px; }
+  .far { height: 200px; top: -90px; }
 }
 
 /* Panel: a full-height sheet on phones, a side panel beside the garden on wide screens. */

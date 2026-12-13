@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Flower } from "@/components/flower";
+import { Plot } from "@/components/plot";
 import { Scene } from "@/components/scene";
 import { getAuthConfig } from "@/lib/auth/config";
 import { catalog } from "@/lib/garden/catalog";
@@ -23,12 +23,13 @@ export default async function SharedGardenPage({ params }: { params: Promise<{ t
   if (!garden) notFound();
   return (
     <main id="main">
-      <Scene rows={Math.ceil(garden.plants.length / 3) + 3} heading={<><h1>{garden.name}</h1><p>{garden.plants.length === 1 ? "1 plant" : `${garden.plants.length} plants`}. <Link href="/" style={{ color: "inherit" }}>Grow your own</Link></p></>}>
-        {garden.plants.length === 0 && <p className="empty">Nothing planted yet.</p>}
-        {garden.plants.map((plant, i) => {
-          const { name, target } = catalog[plant.type_key];
-          return <div className="plant" key={i}><Flower type={plant.type_key} seed={plant.seed} growth={plant.growth} target={target} bloomed={plant.bloomed} label={`${name}${plant.bloomed ? " in bloom" : ", growing"}`} /></div>;
-        })}
+      <Scene heading={<><h1>{garden.name}</h1><p>{garden.plants.length === 1 ? "1 plant" : `${garden.plants.length} plants`}. <Link href="/" style={{ color: "inherit" }}>Grow your own</Link></p></>}>
+        {garden.plants.length === 0 ? <p className="empty">Nothing planted yet.</p> : (
+          <Plot plants={garden.plants.map((plant, i) => {
+            const { name, target } = catalog[plant.type_key];
+            return { key: String(i), spec: { type: plant.type_key, seed: plant.seed, growth: plant.growth, target, bloomed: plant.bloomed }, label: `${name}${plant.bloomed ? " in bloom" : ", growing"}` };
+          })} />
+        )}
       </Scene>
     </main>
   );
