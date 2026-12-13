@@ -7,7 +7,7 @@ A private growth journal. Every kind of entry grows its own flower: a note about
 - The day turns over at 4 a.m. in each person's own time zone.
 - Gardens are private. An optional link shows the flowers and the garden's name, never anything written.
 
-Next.js, React and Supabase. The flowers are SVG drawn from a seed (`src/lib/flowers/draw.ts`), so each one is different and always looks the same.
+Next.js, React and Supabase. The garden is a painted lakeside scene rendered with WebGPU (`src/components/world/`): every flower is a 3D model grown from its seed (`src/lib/world/flowers/`), so each one is different and always looks the same, and the sky follows the time of day where the gardener lives. Browsers without WebGPU get a flat illustrated garden drawn as SVG (`src/lib/flowers/`, `src/components/plot.tsx`) with the same plants.
 
 ## Run it
 

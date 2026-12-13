@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
+import { wgslTurbopackRule } from "@vgpu/wgsl/next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Prepare .wgsl shader imports at build time for the painted garden.
+  turbopack: { rules: { "*.wgsl": wgslTurbopackRule({ minify: true }) } },
   agentRules: false,
   // Entries are private, so keep action arguments out of the development log.
   logging: { serverFunctions: false },

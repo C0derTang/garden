@@ -9,6 +9,7 @@ import { EntryForm } from "./entry-form";
 import { Flower } from "./flower";
 import { Panel } from "./panel";
 import { Plot } from "./plot";
+import { GardenWorld } from "./world/garden-world";
 import { Scene } from "./scene";
 
 const go = (query: string, replace = false) => window.history[replace ? "replaceState" : "pushState"](null, "", `/garden${query}`);
@@ -70,28 +71,37 @@ export function GardenClient({ initial, spotify }: { initial: GardenState; spoti
   const newest = gardenOrder(state.plants)[0];
   const growing = plants.filter((p) => !p.bloomed_at).length;
   const blooms = plants.length - growing;
+  const heading = <><h1>{state.garden.name}</h1>{plants.length > 0 && <p>{[growing && `${growing} growing`, blooms && `${blooms} in bloom`].filter(Boolean).join(", ")}{state.current_streak > 1 && `. ${state.current_streak} days running`}</p>}</>;
+  const empty = (
+    <div className="empty">
+      <Flower type="rose" seed={42} growth={1} target={5} bloomed={false} />
+      <h2>Your first entry plants your first flower</h2>
+      <p>Each kind of entry grows its own. Write on five different days and a rose blooms.</p>
+      <button type="button" className="btn" onClick={() => openFrom("?write")}>Write your first entry</button>
+    </div>
+  );
   const title = written ? "Saved" : type ? catalog[type].entry : write !== null ? "What would you like to write?" : plant ? catalog[plant.type_key].name : "";
 
   return (
     <>
       {open && <style>{"@media (min-width: 900px) { .app { padding-right: 460px; } }"}</style>}
       <main id="main">
-        <Scene heading={<><h1>{state.garden.name}</h1>{plants.length > 0 && <p>{[growing && `${growing} growing`, blooms && `${blooms} in bloom`].filter(Boolean).join(", ")}{state.current_streak > 1 && `. ${state.current_streak} days running`}</p>}</>}>
-          {plants.length === 0 ? (
-            <div className="empty">
-              <Flower type="rose" seed={42} growth={1} target={5} bloomed={false} />
-              <h2>Your first entry plants your first flower</h2>
-              <p>Each kind of entry grows its own. Write on five different days and a rose blooms.</p>
-              <button type="button" className="btn" onClick={() => openFrom("?write")}>Write your first entry</button>
-            </div>
-          ) : (
-            <Plot
-              plants={shown}
-              front={newest?.id}
-              onOpen={(id) => openFrom(`?plant=${id}`)}
-            />
-          )}
-        </Scene>
+        {plants.length === 0 ? (
+          <GardenWorld plants={plants} timeZone={state.garden.time_zone} moods={state.moods} openId={null} heading={heading} fallback={<Scene heading={heading}>{empty}</Scene>}>
+            <div className="world-empty">{empty}</div>
+          </GardenWorld>
+        ) : (
+          <GardenWorld
+            plants={plants}
+            timeZone={state.garden.time_zone}
+            moods={state.moods}
+            homeId={newest?.id}
+            openId={plant?.id ?? null}
+            onOpen={(id) => openFrom(`?plant=${id}`)}
+            heading={heading}
+            fallback={<Scene heading={heading}><Plot plants={shown} front={newest?.id} onOpen={(id) => openFrom(`?plant=${id}`)} /></Scene>}
+          />
+        )}
       </main>
       {open && (
         <Panel title={title} onClose={close} onBack={type && !written ? () => go("?write", true) : undefined}>
