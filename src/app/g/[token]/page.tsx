@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SharedWorld } from "@/components/shared-world";
+import { Sky } from "@/components/sky";
+import { serverSky } from "@/lib/sky-server";
 import { getAuthConfig } from "@/lib/auth/config";
 import { parseShared } from "@/lib/garden/model";
 
@@ -21,8 +23,10 @@ export default async function SharedGardenPage({ params }: { params: Promise<{ t
   if (!garden) notFound();
   const heading = <><h1>{garden.name}</h1><p>{garden.plants.length === 1 ? "1 plant" : `${garden.plants.length} plants`}. <Link href="/" style={{ color: "inherit" }}>Grow your own</Link></p></>;
   return (
-    <main id="main">
-      <SharedWorld garden={garden} heading={heading} />
-    </main>
+    <Sky initial={(await serverSky()).theme} className="lake-page">
+      <main id="main">
+        <SharedWorld garden={garden} heading={heading} />
+      </main>
+    </Sky>
   );
 }

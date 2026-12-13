@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { projectToNdc } from "@/lib/world/camera";
 import { spotCapacityFor, spotPosition } from "@/lib/world/layout";
 import { catalog } from "@/lib/garden/catalog";
@@ -32,26 +32,26 @@ type Props = {
   plants: readonly Plant[];
   timeZone: string;
   moods: Record<string, Record<string, string>>;
-  /** The open plant: the camera glides to it. */
-  openId: string | null;
+  /** The plant the camera glides to. */
+  focusId: string | null;
   /** Leave out for a garden that can only be looked at. */
   onOpen?: (id: string) => void;
   /** The plant to start beside. */
   homeId?: string;
-  /** Shown where WebGPU is missing or the world stops. */
-  fallback: ReactNode;
   onStatus?: (status: WorldStatus) => void;
-  /** Over the sky. */
-  heading: ReactNode;
-  /** Over the scene, e.g. the empty garden's first step. */
-  children?: ReactNode;
+  /** Behind another page: the last frame stays, nothing moves and nothing takes a tap. */
+  paused?: boolean;
+  /** Names the garden for screen readers. */
+  label?: string;
 };
 
 /**
- * The painted lakeside garden. The renderer and its shaders load after the
- * page, so the first paint never waits for them.
+ * The painted lakeside garden, filling its container. The renderer and its
+ * shaders load after the page, so the first paint never waits for them. When
+ * WebGPU is missing or stops it renders nothing and reports it; the page shows
+ * the flat garden instead.
  */
-export function GardenWorld({ homeId, plants, timeZone, moods, openId, onOpen, fallback, onStatus, heading, children }: Props) {
+export function GardenWorld({ homeId, plants, timeZone, moods, focusId, onOpen, onStatus, paused = false, label = "Your garden" }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tags = useRef(new Map<string, HTMLElement>());
   const renderer = useRef<WorldRenderer | null>(null);
@@ -73,7 +73,7 @@ export function GardenWorld({ homeId, plants, timeZone, moods, openId, onOpen, f
   }, [anchors]);
   const scene = useMemo((): WorldSceneState | null => {
     if (!layer) return null;
-    const open = openId ? anchors.find((a) => a.id === openId) : undefined;
+    const focus = focusId ? anchors.find((a) => a.id === focusId) : undefined;
     return {
       spotCapacity: spotCapacityFor(plants.map((p) => p.position)),
       plantingTargets: false,
@@ -83,10 +83,11 @@ export function GardenWorld({ homeId, plants, timeZone, moods, openId, onOpen, f
       time: null,
       timeZone,
       reducedMotion: reduced,
+      paused,
       home: homeId ? anchors.find((a) => a.id === homeId)?.position[0] : undefined,
-      focus: open ? { position: open.position, height: open.height ?? 1 } : null,
+      focus: focus ? { position: focus.position, height: focus.height ?? 1 } : null,
     };
-  }, [layer, anchors, plants, openId, reduced, timeZone, homeId]);
+  }, [layer, anchors, plants, focusId, reduced, timeZone, homeId, paused]);
   const sceneRef = useRef(scene);
   useEffect(() => { sceneRef.current = scene; }, [scene]);
 
@@ -134,7 +135,7 @@ export function GardenWorld({ homeId, plants, timeZone, moods, openId, onOpen, f
     };
   }, [started]);
 
-  if (status === "unsupported" || status === "failed") return <>{fallback}</>;
+  if (status === "unsupported" || status === "failed") return null;
 
   const keys = (event: KeyboardEvent) => {
     const r = renderer.current;
@@ -143,9 +144,9 @@ export function GardenWorld({ homeId, plants, timeZone, moods, openId, onOpen, f
     if (moves[event.key]) { event.preventDefault(); moves[event.key]!(); }
   };
   return (
-    <div className="world" tabIndex={0} role="group" aria-label={`${onOpen ? "Your garden" : "A garden"} by the lake. Drag or use the arrow keys to look around.`} onKeyDown={keys} data-status={status}>
+    <div className="world" tabIndex={paused ? undefined : 0} role="group" inert={paused} aria-hidden={paused || undefined}
+      aria-label={`${label} by the lake. Drag or use the arrow keys to look around.`} onKeyDown={keys} data-status={status}>
       <canvas ref={canvas} className="world-canvas" aria-hidden="true" />
-      <header className="world-head">{heading}</header>
       <div className="world-tags" aria-hidden="true">
         {plants.filter((p) => !p.bloomed_at).map((p) => (
           <span key={p.id} className="tag world-tag" ref={(el) => { if (el) tags.current.set(p.id, el); else tags.current.delete(p.id); }}>{growthLabel(p)}</span>
@@ -156,8 +157,6 @@ export function GardenWorld({ homeId, plants, timeZone, moods, openId, onOpen, f
           <li key={p.id}>{onOpen ? <button type="button" onClick={() => onOpen(p.id)}>{catalog[p.type_key].name}, {growthLabel(p).toLowerCase()}</button> : `${catalog[p.type_key].name}, ${growthLabel(p).toLowerCase()}`}</li>
         ))}
       </ul>
-      {status === "loading" && <p className="world-loading" role="status">Painting your garden…</p>}
-      {children}
     </div>
   );
 }

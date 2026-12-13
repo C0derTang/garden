@@ -6,5 +6,5 @@ import { pageGarden, spotifyReady } from "@/lib/garden/load";
 export const metadata: Metadata = { title: "Your garden" };
 export default async function GardenPage() {
   const state = await pageGarden();
-  return state ? <GardenClient initial={state} spotify={spotifyReady()} /> : <FirstVisit />;
+  return state ? <GardenClient spotify={spotifyReady()} /> : <FirstVisit />;
 }

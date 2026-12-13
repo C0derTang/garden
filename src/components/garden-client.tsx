@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fulfillDandelion, loadEntries, loadGarden } from "@/lib/garden/actions";
+import { fulfillDandelion, loadEntries } from "@/lib/garden/actions";
 import { catalog, flowerTypes, isFlowerType, type FlowerType } from "@/lib/garden/catalog";
 import { dayLabel, gardenOrder, growingPlant, growthLabel, plantSpec, type Entry, type GardenState, type Plant, type Written } from "@/lib/garden/model";
 import { EntryCard, KindArt } from "./entry-card";
@@ -9,13 +9,18 @@ import { EntryForm } from "./entry-form";
 import { Flower } from "./flower";
 import { Panel } from "./panel";
 import { Plot } from "./plot";
-import { GardenWorld } from "./world/garden-world";
+import { useGarden } from "./garden-shell";
 import { Scene } from "./scene";
 
 const go = (query: string, replace = false) => window.history[replace ? "replaceState" : "pushState"](null, "", `/garden${query}`);
 
-export function GardenClient({ initial, spotify }: { initial: GardenState; spotify: boolean }) {
-  const [state, setState] = useState(initial);
+/** The garden page: the lake behind it belongs to the shell; this adds the title, the panels and the flat garden where WebGPU is missing. */
+export function GardenClient({ spotify }: { spotify: boolean }) {
+  const garden = useGarden();
+  const state = garden.state!;
+  const setState = useCallback((next: (old: GardenState) => GardenState) => garden.setState((old) => old && next(old)), [garden]);
+  const { refresh, world, setFocus, setOnOpen } = garden;
+  const worldOn = world === "loading" || world === "ready";
   const [written, setWritten] = useState<Written | null>(null);
   const params = useSearchParams();
   const write = params.get("write");
@@ -24,24 +29,17 @@ export function GardenClient({ initial, spotify }: { initial: GardenState; spoti
   const open = write !== null || !!plant;
   const opener = useRef<HTMLElement | null>(null);
 
-  const refresh = useCallback(async () => {
-    const result = await loadGarden().catch(() => null);
-    if (result?.ok && result.data) setState(result.data);
-  }, []);
-  // Another device may have written, and the day turns at 4 a.m.
-  useEffect(() => {
-    const visible = () => document.visibilityState === "visible" && void refresh();
-    document.addEventListener("visibilitychange", visible);
-    const timer = setTimeout(visible, Math.min(Math.max(Date.parse(state.next_rollover_at) - Date.now() + 2000, 60_000), 2 ** 31 - 1));
-    return () => { document.removeEventListener("visibilitychange", visible); clearTimeout(timer); };
-  }, [refresh, state.next_rollover_at]);
-
   const close = useCallback(() => {
     setWritten(null);
     go("", true);
     requestAnimationFrame(() => opener.current?.focus());
   }, []);
-  const openFrom = (query: string) => { opener.current = document.activeElement as HTMLElement; setWritten(null); go(query); };
+  const openFrom = useCallback((query: string) => { opener.current = document.activeElement as HTMLElement; setWritten(null); go(query); }, []);
+  // A tap on a flower in the lake opens it; the camera glides to the open flower, or to the one just written to.
+  useEffect(() => { setOnOpen((id) => openFrom(`?plant=${id}`)); return () => setOnOpen(null); }, [setOnOpen, openFrom]);
+  const focusId = plant?.id ?? written?.plant.id ?? null;
+  useEffect(() => { setFocus(focusId); }, [setFocus, focusId]);
+  useEffect(() => () => setFocus(null), [setFocus]);
 
   function onWritten(result: Written) {
     setWritten(result);
@@ -84,31 +82,23 @@ export function GardenClient({ initial, spotify }: { initial: GardenState; spoti
 
   return (
     <>
-      {open && <style>{"@media (min-width: 900px) { .app { padding-right: 460px; } }"}</style>}
-      <main id="main">
-        {plants.length === 0 ? (
-          <GardenWorld plants={plants} timeZone={state.garden.time_zone} moods={state.moods} openId={null} heading={heading} fallback={<Scene heading={heading}>{empty}</Scene>}>
-            <div className="world-empty">{empty}</div>
-          </GardenWorld>
+      <main id="main" className={worldOn ? "garden-over" : undefined}>
+        {worldOn ? (
+          <>
+            <header className="world-head">{heading}</header>
+            {plants.length === 0 && <div className="world-empty glass">{empty}</div>}
+            {world === "loading" && <p className="world-loading" role="status">Painting your garden…</p>}
+          </>
         ) : (
-          <GardenWorld
-            plants={plants}
-            timeZone={state.garden.time_zone}
-            moods={state.moods}
-            homeId={newest?.id}
-            openId={plant?.id ?? null}
-            onOpen={(id) => openFrom(`?plant=${id}`)}
-            heading={heading}
-            fallback={<Scene heading={heading}><Plot plants={shown} front={newest?.id} onOpen={(id) => openFrom(`?plant=${id}`)} /></Scene>}
-          />
+          <Scene heading={heading}>{plants.length === 0 ? empty : <Plot plants={shown} front={newest?.id} onOpen={(id) => openFrom(`?plant=${id}`)} />}</Scene>
         )}
       </main>
       {open && (
-        <Panel title={title} onClose={close} onBack={type && !written ? () => go("?write", true) : undefined}>
-          {written ? <Saved written={written} mood={state.moods[written.plant.id]} onDone={close} onAnother={() => { setWritten(null); go("?write", true); }} />
+        <Panel title={title} peek={worldOn && !!plant && write === null && !written} onClose={close} onBack={type && !written ? () => go("?write", true) : undefined}>
+          {written ? <Saved world={worldOn} written={written} mood={state.moods[written.plant.id]} onDone={close} onAnother={() => { setWritten(null); go("?write", true); }} />
             : type ? <EntryForm key={type} type={type} spotify={spotify} state={state} plant={growingPlant(state.plants, type)} onSaved={onWritten} />
             : write !== null ? <KindPicker state={state} onPick={(t) => go(`?write=${t}`)} />
-            : plant ? <PlantView key={plant.id} plant={plant} state={state} spotify={spotify} onWrite={() => go(`?write=${plant.type_key}`)} onPlant={(next) => setState((old) => ({ ...old, plants: old.plants.map((p) => (p.id === next.id ? next : p)) }))} onEntries={refresh} />
+            : plant ? <PlantView key={plant.id} world={worldOn} plant={plant} state={state} spotify={spotify} onWrite={() => go(`?write=${plant.type_key}`)} onPlant={(next) => setState((old) => ({ ...old, plants: old.plants.map((p) => (p.id === next.id ? next : p)) }))} onEntries={refresh} />
             : null}
         </Panel>
       )}
@@ -136,13 +126,13 @@ function KindPicker({ state, onPick }: { state: GardenState; onPick: (type: Flow
   );
 }
 
-function Saved({ written: { plant, grew, bloomed }, mood, onDone, onAnother }: { written: Written; mood?: Record<string, string>; onDone: () => void; onAnother: () => void }) {
+function Saved({ world, written: { plant, grew, bloomed }, mood, onDone, onAnother }: { world: boolean; written: Written; mood?: Record<string, string>; onDone: () => void; onAnother: () => void }) {
   const { name, target } = catalog[plant.type_key];
   const left = target - plant.growth;
   const flower = name.toLowerCase();
   return (
     <div className="stack" role="status">
-      <div className={`hero${grew ? " grew" : ""}`}><Flower {...plantSpec(plant, mood)} /></div>
+      {!world && <div className={`hero${grew ? " grew" : ""}`}><Flower {...plantSpec(plant, mood)} /></div>}
       <div className="stack tight">
         <h2>{bloomed ? `Your ${flower} is in bloom` : !grew ? "Added to today" : plant.growth === 1 ? `You planted a ${flower}` : `Your ${flower} grew`}</h2>
         <p>{bloomed ? (plant.type_key === "dandelion" ? "When your intention comes true, open this flower and let the seeds go." : "It stays in your garden for good.")
@@ -162,7 +152,7 @@ const Meter = ({ plant }: { plant: Plant }) => (
   <div className="meter" aria-hidden="true">{Array.from({ length: catalog[plant.type_key].target }, (_, i) => <i key={i} className={i < plant.growth ? "on" : ""} />)}</div>
 );
 
-function PlantView({ plant, state, spotify, onWrite, onPlant, onEntries }: { plant: Plant; state: GardenState; spotify: boolean; onWrite: () => void; onPlant: (plant: Plant) => void; onEntries: () => void }) {
+function PlantView({ world, plant, state, spotify, onWrite, onPlant, onEntries }: { world: boolean; plant: Plant; state: GardenState; spotify: boolean; onWrite: () => void; onPlant: (plant: Plant) => void; onEntries: () => void }) {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -186,7 +176,8 @@ function PlantView({ plant, state, spotify, onWrite, onPlant, onEntries }: { pla
   }
   return (
     <div className="stack">
-      <div className="hero"><Flower {...plantSpec(plant, state.moods[plant.id])} /></div>
+      {/* The lake shows the flower itself, close up above the panel. */}
+      {!world && <div className="hero"><Flower {...plantSpec(plant, state.moods[plant.id])} /></div>}
       {plant.intention && <p><span className="soft">Your intention: </span><strong>{plant.intention}</strong></p>}
       {plant.bloomed_at ? <p>{plant.fulfilled_at ? "Your intention came true, and the seeds have flown." : `In bloom since ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: state.garden.time_zone }).format(new Date(plant.bloomed_at))}.`}</p>
         : <div className="stack tight"><p>{growthLabel(plant)} {plant.type_key === "peony" ? "steps" : "days"}</p><Meter plant={plant} /></div>}
