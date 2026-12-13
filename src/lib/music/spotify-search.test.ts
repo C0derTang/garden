@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const { guard } = vi.hoisted(() => ({ guard: vi.fn() }));
-vi.mock("@/lib/auth/server", () => ({ requireMember: guard }));
+vi.mock("@/lib/auth/server", () => ({ currentUser: guard }));
 const id = "1234567890123456789012";
 const track = {
   id,
@@ -27,7 +27,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.stubEnv("SPOTIFY_CLIENT_ID", "PRIVATE_ID");
   vi.stubEnv("SPOTIFY_CLIENT_SECRET", "PRIVATE_SECRET");
-  guard.mockReset().mockResolvedValue({ member: { member_id: 1 } });
+  guard.mockReset().mockResolvedValue({ id: "u" });
   fetcher = vi
     .fn()
     .mockResolvedValueOnce(token())
@@ -42,8 +42,8 @@ afterEach(() => {
 });
 const request = (query = "q=song&page=0", signal?: AbortSignal) =>
   GET(new Request(`http://localhost/api/music/search?${query}`, { signal }));
-it("checks membership before any provider request even for invalid inputs", async () => {
-  guard.mockRejectedValue(new Error("PRIVATE_DENIAL"));
+it("checks the account before any provider request even for invalid inputs", async () => {
+  guard.mockResolvedValue(null);
   const response = await request("q=x");
   expect(response.status).toBe(401);
   expect(fetcher).not.toHaveBeenCalled();

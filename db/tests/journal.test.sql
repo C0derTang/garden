@@ -2,6 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
+-- Ignore whatever is in this local database. The rollback at the end restores it.
+delete from journal.entries; delete from journal.plants; delete from journal.gardens;
 
 insert into auth.users (id, aud, role, email, email_confirmed_at, raw_app_meta_data) values
   ('aaaaaaaa-0000-4000-8000-000000000001','authenticated','authenticated','ana@example.test',now(),'{"provider":"email"}'),

@@ -3,7 +3,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import { AUTH_COOKIE, cookieOptions } from "./cookies";
 import { getPublicConfig } from "@/lib/config/public";
 
-export function gardenBrowserClient() {
+export function browserClient() {
   const config = getPublicConfig();
   if (config.status !== "ready") return null;
   return createBrowserClient(

@@ -13,7 +13,8 @@ export function noStore(response: NextResponse) {
   response.headers.set("Cache-Control", PRIVATE_CACHE);
   response.headers.set("Pragma", "no-cache");
   response.headers.set("Expires", "0");
-  response.headers.set("Referrer-Policy", "no-referrer");
+  // Native same-origin forms must keep their Origin header.
+  response.headers.set("Referrer-Policy", "same-origin");
   return response;
 }
 

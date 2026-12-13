@@ -141,7 +141,7 @@ it("handles denied, missing and unsupported devices without empty review", async
   expect(result.current.error).toMatch(/microphone/);
   Recorder.isTypeSupported.mockReturnValue(false);
   await act(() => result.current.start());
-  expect(result.current.error).toMatch(/WebM/);
+  expect(result.current.error).toMatch(/updated Safari or Chrome/);
   expect(result.current.file).toBeNull();
 });
 
@@ -196,7 +196,7 @@ it("does not trust a throwing support probe or empty/oversized recording output"
   });
   await act(() => result.current.start());
   expect(getUserMedia).not.toHaveBeenCalled();
-  expect(result.current.error).toMatch(/WebM/);
+  expect(result.current.error).toMatch(/updated Safari or Chrome/);
   await act(() => result.current.start());
   act(() => Recorder.instances.at(-1)!.onstop?.());
   expect(result.current.error).toMatch(/No audio/);

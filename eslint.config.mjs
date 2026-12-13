@@ -7,12 +7,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 export default defineConfig([
   js.configs.recommended,
   ts.configs.recommended,
-  {
-    files: ["content/**/*.mjs"],
-    languageOptions: {
-      globals: { URL: "readonly", structuredClone: "readonly" },
-    },
-  },
+  { rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] } },
   {
     files: ["src/**/*.{ts,tsx}"],
     plugins: { "@next/next": next },

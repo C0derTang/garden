@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 
 export const voiceLimitMs = 300_000;
-const recordingType = "audio/webm;codecs=opus";
+/** WebM where it exists, MP4 for iPhones that only record that. */
+const recordingTypes = ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4"];
 type Phase =
   | "idle"
   | "requesting"
@@ -74,12 +75,12 @@ function dispose(capture: Capture | null) {
 }
 function captureError(error: unknown) {
   if (error instanceof Error && error.message === "Recording byte limit")
-    return "This recording exceeded 12 MiB. Record a new memo in a supported browser.";
+    return "This recording exceeded 12 MiB. Record a shorter one.";
   if (
     error instanceof DOMException &&
     ["NotAllowedError", "SecurityError"].includes(error.name)
   )
-    return "Microphone permission was not granted. Allow microphone access in your browser, then choose Record again.";
+    return "Microphone permission was not granted. Allow microphone access in your browser, then press record again.";
   if (
     error instanceof DOMException &&
     [
@@ -89,8 +90,8 @@ function captureError(error: unknown) {
       "OverconstrainedError",
     ].includes(error.name)
   )
-    return "The microphone is unavailable or in use. Check your device, then choose Record again.";
-  return "This browser could not record a voice memo. Try an updated browser with WebM/Opus recording support. Your saved memo is unchanged.";
+    return "The microphone is unavailable or in use. Check your device, then press record again.";
+  return "This browser couldn’t record a voice memo. Try an updated Safari or Chrome.";
 }
 
 export function useVoiceRecorder() {
@@ -166,20 +167,18 @@ export function useVoiceRecorder() {
     if (requesting.current || current.current) return;
     discard();
     const id = generation.current;
-    let supported = false;
+    let recordingType: string | undefined;
     try {
-      supported =
-        typeof MediaRecorder !== "undefined" &&
-        !!navigator.mediaDevices?.getUserMedia &&
-        MediaRecorder.isTypeSupported(recordingType);
+      if (typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia)
+        recordingType = recordingTypes.find((type) => MediaRecorder.isTypeSupported(type));
     } catch {
       /* handle a failed codec probe as unsupported */
     }
-    if (!supported) {
+    if (!recordingType) {
       setView({
         ...empty,
         error:
-          "Voice recording needs a browser with WebM/Opus support, such as an updated Safari or Chrome. You can still read your garden and listen to saved memos.",
+          "This browser can’t record audio. Try an updated Safari or Chrome.",
       });
       return;
     }
@@ -206,9 +205,8 @@ export function useVoiceRecorder() {
       const active = capture;
       const chunks: Blob[] = [];
       let bytes = 0;
-      if (
-        !/^audio\/webm(?:;\s*codecs=["']?opus["']?)?$/i.test(recorder.mimeType)
-      )
+      const container = /^audio\/(webm|mp4)\b/i.exec(recorder.mimeType)?.[1]?.toLowerCase();
+      if (!container)
         throw new Error("Unsupported recorder profile");
       recorder.ondataavailable = (event) => {
         if (current.current !== active || !event.data.size) return;
@@ -232,8 +230,8 @@ export function useVoiceRecorder() {
           });
           return;
         }
-        const file = new File(chunks, "voice-memo.webm", {
-          type: "audio/webm",
+        const file = new File(chunks, container === "mp4" ? "voice.m4a" : "voice.webm", {
+          type: `audio/${container}`,
         });
         preview.current = URL.createObjectURL(file);
         setView({

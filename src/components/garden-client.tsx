@@ -1,0 +1,189 @@
+"use client";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fulfillDandelion, loadEntries, loadGarden } from "@/lib/garden/actions";
+import { catalog, flowerTypes, isFlowerType, type FlowerType } from "@/lib/garden/catalog";
+import { dayLabel, gardenOrder, growingPlant, growthLabel, plantSpec, type Entry, type GardenState, type Plant, type Written } from "@/lib/garden/model";
+import { EntryCard, KindArt } from "./entry-card";
+import { EntryForm } from "./entry-form";
+import { Flower } from "./flower";
+import { Panel } from "./panel";
+import { Scene } from "./scene";
+
+const go = (query: string, replace = false) => window.history[replace ? "replaceState" : "pushState"](null, "", `/garden${query}`);
+
+export function GardenClient({ initial, spotify }: { initial: GardenState; spotify: boolean }) {
+  const [state, setState] = useState(initial);
+  const [written, setWritten] = useState<Written | null>(null);
+  const params = useSearchParams();
+  const write = params.get("write");
+  const type = isFlowerType(write) ? write : null;
+  const plant = state.plants.find((p) => p.id === params.get("plant")) ?? null;
+  const open = write !== null || !!plant;
+  const opener = useRef<HTMLElement | null>(null);
+
+  const refresh = useCallback(async () => {
+    const result = await loadGarden().catch(() => null);
+    if (result?.ok && result.data) setState(result.data);
+  }, []);
+  // Another device may have written, and the day turns at 4 a.m.
+  useEffect(() => {
+    const visible = () => document.visibilityState === "visible" && void refresh();
+    document.addEventListener("visibilitychange", visible);
+    const timer = setTimeout(visible, Math.min(Math.max(Date.parse(state.next_rollover_at) - Date.now() + 2000, 60_000), 2 ** 31 - 1));
+    return () => { document.removeEventListener("visibilitychange", visible); clearTimeout(timer); };
+  }, [refresh, state.next_rollover_at]);
+
+  const close = useCallback(() => {
+    setWritten(null);
+    go("", true);
+    requestAnimationFrame(() => opener.current?.focus());
+  }, []);
+  const openFrom = (query: string) => { opener.current = document.activeElement as HTMLElement; setWritten(null); go(query); };
+
+  function onWritten(result: Written) {
+    setWritten(result);
+    setState((old) => ({
+      ...old,
+      plants: [...old.plants.filter((p) => p.id !== result.plant.id), result.plant],
+      today: [...new Set([...old.today, result.entry.type_key])],
+      moods: result.entry.type_key === "hydrangea" ? { ...old.moods, [result.plant.id]: result.entry.payload } : old.moods,
+      entry_count: old.entry_count + 1,
+    }));
+    void refresh();
+  }
+
+  const plants = useMemo(() => gardenOrder(state.plants), [state.plants]);
+  const growing = plants.filter((p) => !p.bloomed_at).length;
+  const blooms = plants.length - growing;
+  const title = written ? "Saved" : type ? catalog[type].entry : write !== null ? "What would you like to write?" : plant ? catalog[plant.type_key].name : "";
+
+  return (
+    <>
+      {open && <style>{"@media (min-width: 900px) { .app { padding-right: 460px; } }"}</style>}
+      <main id="main">
+        <Scene
+          rows={Math.ceil(plants.length / 3) + 3}
+          heading={<><h1>{state.garden.name}</h1>{plants.length > 0 && <p>{[growing && `${growing} growing`, blooms && `${blooms} in bloom`].filter(Boolean).join(", ")}{state.current_streak > 1 && `. ${state.current_streak} days running`}</p>}</>}
+        >
+          {plants.length === 0 && (
+            <div className="empty">
+              <Flower type="rose" seed={42} growth={1} target={5} bloomed={false} />
+              <h2>Your first entry plants your first flower</h2>
+              <p>Each kind of entry grows its own. Write on five different days and a rose blooms.</p>
+              <button type="button" className="btn" onClick={() => openFrom("?write")}>Write your first entry</button>
+            </div>
+          )}
+          {plants.map((p) => (
+            <button type="button" className="plant" key={p.id} aria-expanded={plant?.id === p.id} aria-label={`${catalog[p.type_key].name}, ${growthLabel(p).toLowerCase()}`} onClick={() => openFrom(`?plant=${p.id}`)}>
+              <Flower {...plantSpec(p, state.moods[p.id])} />
+              {!p.bloomed_at && <span className="tag">{growthLabel(p)}</span>}
+            </button>
+          ))}
+        </Scene>
+      </main>
+      {open && (
+        <Panel title={title} onClose={close} onBack={type && !written ? () => go("?write", true) : undefined}>
+          {written ? <Saved written={written} mood={state.moods[written.plant.id]} onDone={close} onAnother={() => { setWritten(null); go("?write", true); }} />
+            : type ? <EntryForm key={type} type={type} spotify={spotify} state={state} plant={growingPlant(state.plants, type)} onSaved={onWritten} />
+            : write !== null ? <KindPicker state={state} onPick={(t) => go(`?write=${t}`)} />
+            : plant ? <PlantView key={plant.id} plant={plant} state={state} spotify={spotify} onWrite={() => go(`?write=${plant.type_key}`)} onPlant={(next) => setState((old) => ({ ...old, plants: old.plants.map((p) => (p.id === next.id ? next : p)) }))} onEntries={refresh} />
+            : null}
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function KindPicker({ state, onPick }: { state: GardenState; onPick: (type: FlowerType) => void }) {
+  return (
+    <ul className="kinds">
+      {flowerTypes.map((type) => {
+        const plant = growingPlant(state.plants, type);
+        const closed = type === "moonflower" && !state.moonflower_open;
+        return (
+          <li key={type}>
+            <button type="button" className="kind" onClick={() => onPick(type)}>
+              <KindArt type={type} />
+              <span style={{ color: "inherit" }}><strong>{catalog[type].entry}</strong><span>{catalog[type].name}{plant ? `, ${growthLabel(plant)}` : ""}{closed && ". Opens at 10 p.m."}</span></span>
+              {state.today.includes(type) && <span className="done">Today</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Saved({ written: { plant, grew, bloomed }, mood, onDone, onAnother }: { written: Written; mood?: Record<string, string>; onDone: () => void; onAnother: () => void }) {
+  const { name, target } = catalog[plant.type_key];
+  const left = target - plant.growth;
+  const flower = name.toLowerCase();
+  return (
+    <div className="stack" role="status">
+      <div className={`hero${grew ? " grew" : ""}`}><Flower {...plantSpec(plant, mood)} /></div>
+      <div className="stack tight">
+        <h2>{bloomed ? `Your ${flower} is in bloom` : !grew ? "Added to today" : plant.growth === 1 ? `You planted a ${flower}` : `Your ${flower} grew`}</h2>
+        <p>{bloomed ? (plant.type_key === "dandelion" ? "When your intention comes true, open this flower and let the seeds go." : "It stays in your garden for good.")
+          : !grew ? `A ${flower} grows once a day. Come back tomorrow and it will grow again.`
+          : plant.type_key === "peony" ? `${left} more ${left === 1 ? "step" : "steps"} until it blooms.` : `${left} more ${left === 1 ? "day" : "days"} of writing until it blooms. There’s no rush.`}</p>
+      </div>
+      <Meter plant={plant} />
+      <div className="row">
+        <button type="button" className="btn" style={{ flex: "1 1 auto" }} onClick={onDone}>Back to garden</button>
+        <button type="button" className="btn quiet" style={{ flex: "1 1 auto" }} onClick={onAnother}>Write something else</button>
+      </div>
+    </div>
+  );
+}
+
+const Meter = ({ plant }: { plant: Plant }) => (
+  <div className="meter" aria-hidden="true">{Array.from({ length: catalog[plant.type_key].target }, (_, i) => <i key={i} className={i < plant.growth ? "on" : ""} />)}</div>
+);
+
+function PlantView({ plant, state, spotify, onWrite, onPlant, onEntries }: { plant: Plant; state: GardenState; spotify: boolean; onWrite: () => void; onPlant: (plant: Plant) => void; onEntries: () => void }) {
+  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async (last?: Entry) => {
+    const result = await loadEntries({ plantId: plant.id, before: last && { at: last.created_at, id: last.id } }).catch(() => null);
+    if (!result?.ok) return setError(result?.error ?? "Entries didn’t load. Check your connection and try again.");
+    setError(null);
+    setEntries((old) => [...(last ? (old ?? []) : []), ...result.data.entries]);
+    setMore(result.data.more);
+  }, [plant.id]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads this plant's entries once, after opening
+  useEffect(() => void load(), [load]);
+
+  async function fulfil() {
+    setBusy(true);
+    const result = await fulfillDandelion(plant.id).catch(() => null);
+    setBusy(false);
+    if (result?.ok) onPlant(result.data);
+    else setError(result?.error ?? "That didn’t go through. Try again.");
+  }
+  return (
+    <div className="stack">
+      <div className="hero"><Flower {...plantSpec(plant, state.moods[plant.id])} /></div>
+      {plant.intention && <p><span className="soft">Your intention: </span><strong>{plant.intention}</strong></p>}
+      {plant.bloomed_at ? <p>{plant.fulfilled_at ? "Your intention came true, and the seeds have flown." : `In bloom since ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: state.garden.time_zone }).format(new Date(plant.bloomed_at))}.`}</p>
+        : <div className="stack tight"><p>{growthLabel(plant)} {plant.type_key === "peony" ? "steps" : "days"}</p><Meter plant={plant} /></div>}
+      {!plant.bloomed_at && <button type="button" className="btn" onClick={onWrite}>Add an entry</button>}
+      {plant.type_key === "dandelion" && plant.bloomed_at && !plant.fulfilled_at && <button type="button" className="btn" disabled={busy} onClick={() => void fulfil()}>It came true: blow the seeds</button>}
+      {error && <p className="error" role="alert">{error} <button type="button" className="btn plain" onClick={() => void load()}>Reload entries</button></p>}
+      {entries === null && !error && <p className="soft">Loading entries…</p>}
+      {entries?.length === 0 && <p className="soft">No entries left on this flower.</p>}
+      {entries && entries.length > 0 && (
+        <ul>
+          {entries.map((entry) => (
+            <EntryCard key={entry.id} entry={entry} timeZone={state.garden.time_zone} spotify={spotify} date={dayLabel(entry.entry_day, state.garden_day)}
+              onChanged={(next) => { setEntries((old) => old!.map((e) => (e.id === next.id ? next : e))); onEntries(); }}
+              onDeleted={(id) => { setEntries((old) => old!.filter((e) => e.id !== id)); onEntries(); }} />
+          ))}
+        </ul>
+      )}
+      {more && entries && <button type="button" className="btn quiet" onClick={() => void load(entries.at(-1))}>Earlier entries</button>}
+    </div>
+  );
+}
